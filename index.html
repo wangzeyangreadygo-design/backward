@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>回测中心 - 风控决策引擎</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; color: #334155; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* 动画效果 */
+        .fade-in-up { animation: fadeInUp 0.5s ease-out forwards; opacity: 0; transform: translateY(10px); }
+        @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+        
+        .progress-bar-stripe {
+            background-image: linear-gradient(45deg,rgba(255,255,255,.15) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.15) 50%,rgba(255,255,255,.15) 75%,transparent 75%,transparent);
+            background-size: 1rem 1rem;
+            animation: progress-bar-stripes 1s linear infinite;
+        }
+        @keyframes progress-bar-stripes { from { background-position: 1rem 0; } to { background-position: 0 0; } }
+
+        /* 输入框聚焦效果 */
+        .input-group:focus-within label { color: #2563eb; }
+        .input-group:focus-within .input-box { border-color: #3b82f6; ring: 2px solid #bfdbfe; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 图标组件 ---
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const icons = {
+                // CHANGED: Server icon to match the screenshot (Outline style stack)
+                Server: <><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></>,
+                Play: <polygon points="5 3 19 12 5 21 5 3" />,
+                Database: <><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><ellipse cx="12" cy="5" rx="9" ry="3"/></>,
+                Clock: <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>,
+                Search: <><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></>,
+                Filter: <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>,
+                ChevronDown: <polyline points="6 9 12 15 18 9"/>,
+                Code: <><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></>,
+                Check: <polyline points="20 6 9 17 4 12"/>,
+                Alert: <><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></>,
+                Layout: <><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></>,
+                Download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></>,
+                Settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></>,
+                Box: <><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/></>,
+                Workflow: <><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></>,
+                History: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name] || <circle cx="12" cy="12" r="10"/>}
+                </svg>
+            );
+        };
+
+        // --- Mock Data ---
+        const FLOWS = [
+            { id: 'F_AML_MAIN', name: '反洗钱主流程', versions: ['v2.1 (Online)', 'v2.0', 'v1.5'] },
+            { id: 'F_LOAN_APPLY', name: '信贷准入流程', versions: ['v1.5 (Online)', 'v1.4'] },
+        ];
+        // Updated Data Sources as per request
+        const DATA_SOURCES = [
+            { id: 'DS_HIVE', name: 'Hive 数仓 (离线)', icon: 'Database' },
+            { id: 'DS_REDIS', name: 'Redis 归档 (实时落库)', icon: 'Server' },
+        ];
+
+        // --- Sidebar (Global Nav) ---
+        const Sidebar = () => (
+            <div className="w-64 bg-white border-r border-slate-200 flex flex-col z-20 shrink-0">
+                <div className="h-16 flex items-center px-6 border-b border-slate-100">
+                    <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white mr-3 shadow-md shadow-blue-200">
+                        {/* Use the new Server icon definition which now matches the reference */}
+                        <Icon name="Server" size={20}/>
+                    </div>
+                    <span className="font-bold text-slate-800 tracking-tight text-lg">风控决策引擎</span>
+                </div>
+                <div className="p-4 space-y-1">
+                    <div className="text-xs font-bold text-slate-400 uppercase mb-2 px-2 tracking-wider">功能模块</div>
+                    {[
+                        { id: 'datasource', icon: 'Database', label: '数据源管理' },
+                        { id: 'variable', icon: 'Settings', label: '变量中心' },
+                        { id: 'component', icon: 'Box', label: '决策组件' },
+                        { id: 'flow', icon: 'Workflow', label: '决策流编排' },
+                        { id: 'backtest', icon: 'History', label: '回测中心', active: true },
+                    ].map(item => (
+                        <div 
+                            key={item.id}
+                            className={`px-4 py-3 rounded-lg flex items-center cursor-pointer transition font-medium ${
+                                item.active 
+                                    ? 'bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-100' 
+                                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            }`}
+                        >
+                            <span className={`mr-3 ${item.active ? 'text-blue-600' : 'text-slate-400'}`}>
+                                <Icon name={item.icon} size={18}/>
+                            </span>
+                            {item.label}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        // --- Backtest Configuration Panel ---
+        const ConfigPanel = ({ onRun, isRunning }) => {
+            const [config, setConfig] = useState({
+                flow: 'F_AML_MAIN',
+                version: 'v2.1 (Online)',
+                source: 'DS_HIVE',
+                dateRange: { start: '2025-12-01', end: '2025-12-07' },
+                sql: 'SELECT * FROM dwd_trans_log \nWHERE dt BETWEEN "2025-12-01" AND "2025-12-07" \nAND amount > 5000 \nLIMIT 2000'
+            });
+
+            return (
+                <div className="w-96 bg-white border-r border-slate-200 flex flex-col z-10 shadow-lg">
+                    {/* Header */}
+                    <div className="p-6 border-b border-slate-100">
+                        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                            新建回测任务
+                        </h1>
+                        <p className="text-sm text-slate-500 mt-1">配置策略与数据源以验证模型效果</p>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-6 space-y-8">
+                        {/* Step 1 */}
+                        <div className="space-y-4 input-group">
+                            <label className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 text-xs flex items-center justify-center font-bold ring-2 ring-blue-50">1</span>
+                                策略选择
+                            </label>
+                            <div className="space-y-3 pl-7">
+                                <div>
+                                    <span className="text-xs text-slate-500 font-medium mb-1 block">决策流</span>
+                                    <div className="relative">
+                                        <select 
+                                            className="w-full input-box bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-700 outline-none appearance-none font-medium transition"
+                                            value={config.flow}
+                                            onChange={e => setConfig({...config, flow: e.target.value})}
+                                        >
+                                            {FLOWS.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                                        </select>
+                                        <div className="absolute right-3 top-3 text-slate-400 pointer-events-none"><Icon name="ChevronDown" size={14}/></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span className="text-xs text-slate-500 font-medium mb-1 block">版本</span>
+                                    <div className="relative">
+                                        <select 
+                                            className="w-full input-box bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-700 outline-none appearance-none font-medium transition"
+                                            value={config.version}
+                                            onChange={e => setConfig({...config, version: e.target.value})}
+                                        >
+                                            {FLOWS.find(f => f.id === config.flow).versions.map(v => <option key={v} value={v}>{v}</option>)}
+                                        </select>
+                                        <div className="absolute right-3 top-3 text-slate-400 pointer-events-none"><Icon name="ChevronDown" size={14}/></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Step 2 */}
+                        <div className="space-y-4 input-group">
+                            <label className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 text-xs flex items-center justify-center font-bold ring-2 ring-blue-50">2</span>
+                                数据范围
+                            </label>
+                            <div className="space-y-3 pl-7">
+                                <div>
+                                    <span className="text-xs text-slate-500 font-medium mb-1 block">数据源</span>
+                                    <div className="relative">
+                                        <select 
+                                            className="w-full input-box bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-700 outline-none appearance-none font-medium transition"
+                                            value={config.source}
+                                            onChange={e => setConfig({...config, source: e.target.value})}
+                                        >
+                                            {DATA_SOURCES.map(ds => <option key={ds.id} value={ds.id}>{ds.name}</option>)}
+                                        </select>
+                                        <div className="absolute right-3 top-3 text-slate-400 pointer-events-none"><Icon name="ChevronDown" size={14}/></div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <span className="text-[10px] text-slate-400 font-bold uppercase mb-1 block">Start Date</span>
+                                        <input type="date" className="w-full input-box bg-slate-50 border border-slate-200 rounded px-2 py-2 text-xs text-slate-700 outline-none transition font-medium" defaultValue={config.dateRange.start}/>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] text-slate-400 font-bold uppercase mb-1 block">End Date</span>
+                                        <input type="date" className="w-full input-box bg-slate-50 border border-slate-200 rounded px-2 py-2 text-xs text-slate-700 outline-none transition font-medium" defaultValue={config.dateRange.end}/>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Step 3 - Enlarged Terminal */}
+                        <div className="space-y-4 flex flex-col flex-1 input-group">
+                            <label className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 text-xs flex items-center justify-center font-bold ring-2 ring-blue-50">3</span>
+                                数据过滤
+                            </label>
+                            {/* CHANGED: Increased height from h-80 to h-[450px] for a larger editor */}
+                            <div className="flex-1 pl-7 flex flex-col h-[450px]"> 
+                                <div className="w-full h-full input-box bg-slate-900 border border-slate-800 rounded-lg overflow-hidden flex flex-col shadow-inner transition group">
+                                    <div className="h-8 bg-slate-800 border-b border-slate-700 flex items-center px-3 justify-between shrink-0">
+                                        <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                                            <Icon name="Code" size={10}/> query.sql
+                                        </span>
+                                        <span className="text-[10px] text-emerald-400 flex items-center gap-1">
+                                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400"></div> Ready
+                                        </span>
+                                    </div>
+                                    <textarea 
+                                        className="flex-1 w-full bg-transparent p-3 text-xs font-mono text-blue-100 outline-none resize-none leading-relaxed"
+                                        value={config.sql}
+                                        onChange={e => setConfig({...config, sql: e.target.value})}
+                                        spellCheck="false"
+                                    ></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Footer */}
+                    <div className="p-6 border-t border-slate-100 bg-white">
+                        <button 
+                            onClick={onRun}
+                            disabled={isRunning}
+                            className={`w-full py-3 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-blue-500/20 ${
+                                isRunning 
+                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none' 
+                                    : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-95'
+                            }`}
+                        >
+                            {isRunning ? (
+                                <>
+                                    <span className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin"></span>
+                                    执行中...
+                                </>
+                            ) : (
+                                <>
+                                    <Icon name="Play" size={16}/> 执行回测
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Result Dashboard ---
+        const ResultDashboard = ({ status, progress }) => {
+            const [activeTab, setActiveTab] = useState('TABLE');
+
+            // 模拟结果数据
+            const mockData = Array.from({length: 12}).map((_, i) => ({
+                id: `T20251208${String(i).padStart(4, '0')}`,
+                time: `2025-12-08 10:${String(10 + i * 2).padStart(2, '0')}:15`,
+                amount: (Math.random() * 10000 + 1000).toFixed(2),
+                user: `U${8000 + i}`,
+                result: i % 4 === 0 ? 'REJECT' : i % 6 === 0 ? 'REVIEW' : 'PASS',
+                score: Math.floor(Math.random() * (900 - 300) + 300),
+                rule: i % 4 === 0 ? 'R_AML_Large' : i % 6 === 0 ? 'R_IP_Mismatch' : '-'
+            }));
+
+            if (status === 'IDLE') {
+                return (
+                    <div className="flex-1 bg-slate-50 flex flex-col items-center justify-center">
+                        <div className="w-24 h-24 bg-white rounded-2xl shadow-sm border border-slate-200 flex items-center justify-center mb-6">
+                            <Icon name="History" size={40} className="text-slate-300"/>
+                        </div>
+                        <h3 className="text-slate-900 font-bold text-lg">准备就绪</h3>
+                        <p className="text-slate-500 text-sm mt-2 max-w-xs text-center">
+                            请在左侧面板配置回测参数，点击“执行回测”以开始分析历史数据。
+                        </p>
+                    </div>
+                );
+            }
+
+            if (status === 'RUNNING') {
+                return (
+                    <div className="flex-1 bg-slate-50 flex flex-col items-center justify-center p-12">
+                        <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-100 p-8 text-center">
+                            <div className="mb-6 flex justify-center">
+                                <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center relative">
+                                    <Icon name="Play" size={24} className="text-blue-600 ml-1"/>
+                                    <div className="absolute inset-0 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin"></div>
+                                </div>
+                            </div>
+                            <h3 className="text-slate-800 font-bold text-lg mb-1">正在回放历史交易...</h3>
+                            <p className="text-slate-500 text-xs mb-6 font-mono">Process ID: {Math.random().toString(36).substr(2, 8).toUpperCase()}</p>
+                            
+                            <div className="relative pt-1">
+                                <div className="flex mb-2 items-center justify-between">
+                                    <div className="text-right">
+                                        <span className="text-xs font-semibold inline-block text-blue-600">
+                                            {progress}%
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="overflow-hidden h-2 mb-4 text-xs flex rounded bg-blue-100">
+                                    <div style={{ width: `${progress}%` }} className="shadow-none flex flex-col text-center whitespace-nowrap text-white justify-center bg-blue-600 progress-bar-stripe transition-all duration-300"></div>
+                                </div>
+                                <div className="text-left text-xs text-slate-400 font-mono space-y-1 h-20 overflow-hidden relative">
+                                    <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-transparent"></div>
+                                    <p>> Loading partition date=20251201... OK</p>
+                                    <p>> Initializing strategy engine v2.1... OK</p>
+                                    <p>> Processing batch #1024 (500 records)...</p>
+                                    <p>> Calculating features: user_velocity_1h...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex-1 bg-slate-50 flex flex-col h-full overflow-hidden fade-in-up">
+                    {/* Top Stats Cards */}
+                    <div className="p-8 pb-4 grid grid-cols-4 gap-6 shrink-0">
+                        {[
+                            { label: '总样本数', val: '15,420', sub: 'Transactions', color: 'text-slate-700' },
+                            { label: '触发拦截', val: '2,840', sub: '18.42%', color: 'text-red-600' },
+                            { label: '人工审核', val: '1,105', sub: '7.16%', color: 'text-amber-500' },
+                            { label: '平均耗时', val: '42ms', sub: 'P99: 120ms', color: 'text-emerald-600' }
+                        ].map((stat, i) => (
+                            <div key={i} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition">
+                                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">{stat.label}</div>
+                                <div className="flex items-baseline gap-2">
+                                    <span className={`text-2xl font-bold font-mono ${stat.color}`}>{stat.val}</span>
+                                    <span className="text-xs font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{stat.sub}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Main Content Area */}
+                    <div className="flex-1 px-8 pb-8 overflow-hidden flex flex-col">
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-full overflow-hidden">
+                            {/* Toolbar */}
+                            <div className="h-14 border-b border-slate-100 flex items-center justify-between px-6 bg-slate-50/50">
+                                <div className="flex gap-4">
+                                    <button className={`text-sm font-bold border-b-2 px-1 py-3.5 transition ${activeTab === 'TABLE' ? 'text-blue-600 border-blue-600' : 'text-slate-500 border-transparent hover:text-slate-700'}`} onClick={() => setActiveTab('TABLE')}>明细数据</button>
+                                    <button className={`text-sm font-bold border-b-2 px-1 py-3.5 transition ${activeTab === 'ANALYSIS' ? 'text-blue-600 border-blue-600' : 'text-slate-500 border-transparent hover:text-slate-700'}`} onClick={() => setActiveTab('ANALYSIS')}>分布分析</button>
+                                </div>
+                                <div className="flex gap-3">
+                                    <div className="relative">
+                                        <Icon name="Search" size={14} className="absolute left-3 top-2.5 text-slate-400"/>
+                                        <input type="text" placeholder="搜索 Request ID..." className="pl-9 pr-4 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-blue-400 w-48 transition"/>
+                                    </div>
+                                    <button className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition shadow-sm">
+                                        <Icon name="Download" size={14}/> 导出
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Table */}
+                            {activeTab === 'TABLE' ? (
+                                <div className="flex-1 overflow-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead className="bg-slate-50 sticky top-0 z-10 shadow-sm">
+                                            <tr>
+                                                {['流水号 / 时间', '用户ID', '交易金额', '决策结果', '命中规则', '风险分'].map((h, i) => (
+                                                    <th key={i} className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">{h}</th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {mockData.map((row, i) => (
+                                                <tr key={i} className="hover:bg-blue-50/30 transition group">
+                                                    <td className="px-6 py-3">
+                                                        <div className="text-xs font-bold text-slate-700 font-mono">{row.id}</div>
+                                                        <div className="text-[10px] text-slate-400 mt-0.5">{row.time}</div>
+                                                    </td>
+                                                    <td className="px-6 py-3 text-xs text-slate-600">{row.user}</td>
+                                                    <td className="px-6 py-3">
+                                                        <div className="text-xs font-bold text-slate-700 font-mono">¥{parseFloat(row.amount).toLocaleString()}</div>
+                                                    </td>
+                                                    <td className="px-6 py-3">
+                                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                            row.result === 'REJECT' ? 'bg-red-50 text-red-600 border-red-100' :
+                                                            row.result === 'REVIEW' ? 'bg-amber-50 text-amber-600 border-amber-100' :
+                                                            'bg-emerald-50 text-emerald-600 border-emerald-100'
+                                                        }`}>
+                                                            {row.result === 'REJECT' && <Icon name="Alert" size={10} className="mr-1"/>}
+                                                            {row.result === 'PASS' && <Icon name="Check" size={10} className="mr-1"/>}
+                                                            {row.result}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-3">
+                                                        <div className="text-xs text-slate-500 font-medium">
+                                                            {row.rule !== '-' ? (
+                                                                <span className="text-red-500 bg-red-50 px-1.5 py-0.5 rounded border border-red-100/50">{row.rule}</span>
+                                                            ) : '-'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-3">
+                                                        <div className="w-full bg-slate-100 h-1.5 rounded-full mt-1 w-24 overflow-hidden">
+                                                            <div 
+                                                                className={`h-full rounded-full ${row.score > 600 ? 'bg-emerald-500' : row.score > 300 ? 'bg-amber-500' : 'bg-red-500'}`} 
+                                                                style={{width: `${row.score/10}%`}}
+                                                            ></div>
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-400 mt-1 font-mono">{row.score}</div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div className="flex-1 flex flex-col items-center justify-center text-slate-400">
+                                    <Icon name="Layout" size={48} className="mb-4 text-slate-200"/>
+                                    <p>图表分析模块正在建设中...</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Main App ---
+        const App = () => {
+            const [status, setStatus] = useState('IDLE');
+            const [progress, setProgress] = useState(0);
+
+            const handleRun = () => {
+                setStatus('RUNNING');
+                setProgress(0);
+                
+                let p = 0;
+                const timer = setInterval(() => {
+                    p += Math.floor(Math.random() * 15);
+                    if (p >= 100) {
+                        p = 100;
+                        clearInterval(timer);
+                        setTimeout(() => setStatus('COMPLETE'), 600);
+                    }
+                    setProgress(p);
+                }, 300);
+            };
+
+            return (
+                <div className="flex h-screen w-screen overflow-hidden">
+                    <Sidebar />
+                    <div className="flex-1 flex overflow-hidden relative">
+                        <ConfigPanel onRun={handleRun} isRunning={status === 'RUNNING'} />
+                        <ResultDashboard status={status} progress={progress} />
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
